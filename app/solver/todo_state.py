@@ -44,8 +44,14 @@ class TodoState:
 
         lines: List[str] = []
         for i, (todo, done) in enumerate(zip(self.todos, self.completed), start=1):
-            checkbox = "[x]" if done else "[ ]"
-            lines.append(f"- {checkbox} Todo #{i}: {todo}")
+            if done:
+                # Green + strikethrough for completed items.
+                lines.append(
+                    f"- ✅ <span style=\"color: #16a34a;\"><s>Todo #{i}: {todo}</s></span>"
+                )
+            else:
+                # Default styling for incomplete items.
+                lines.append(f"- ⬜ Todo #{i}: {todo}")
 
         return "\n".join(lines)
 

@@ -4,7 +4,7 @@ from typing import Any, Dict, List
 
 import gradio as gr
 
-from app.solver.engine import build_initial_messages, solve
+from app.solver.engine import build_initial_messages, solve_stream
 from app.solver.todo_state import TodoState
 
 
@@ -75,28 +75,56 @@ def create_app() -> gr.Blocks:
                     "",
                 )
 
-            state = state or TodoState()
-
-            result = solve(user_message, messages=messages, todo_state=state)
-
-            messages = result["messages"]
-            state = result["todo_state"]
-            todos_report = result["todos_report"]
-            solution_text = result["solution"]
-
             chat_history = list(chat_history or [])
             chat_history.append({"role": "user", "content": user_message})
-            chat_history.append({"role": "assistant", "content": solution_text})
+            chat_history.append({"role": "assistant", "content": "Working…"})
 
-            return (
+            # Immediately yield UI state so the user sees we're processing.
+            yield (
                 chat_history,
                 messages,
                 state,
-                _format_todos_section(todos_report),
-                _format_solution_section(solution_text),
-                solution_text,
+                _format_todos_section(state.report() if state else "_No tasks yet._"),
+                _format_solution_section("Working…"),
+                current_solution,
                 "",
             )
+
+            state = state or TodoState()
+
+            for update in solve_stream(user_message, messages=messages, todo_state=state):
+                messages = update["messages"]
+                state = update["todo_state"]
+                todos_report = update["todos_report"]
+                solution_text = update["solution"]
+
+                if update.get("status") == "done":
+                    # Replace the last assistant message ("Working…") with final solution.
+                    if chat_history and chat_history[-1].get("role") == "assistant":
+                        chat_history[-1]["content"] = solution_text
+                    else:
+                        chat_history.append({"role": "assistant", "content": solution_text})
+
+                    yield (
+                        chat_history,
+                        messages,
+                        state,
+                        _format_todos_section(todos_report),
+                        _format_solution_section(solution_text),
+                        solution_text,
+                        "",
+                    )
+                else:
+                    # While working: keep the "Working…" assistant bubble, but update todos panel.
+                    yield (
+                        chat_history,
+                        messages,
+                        state,
+                        _format_todos_section(todos_report),
+                        _format_solution_section("Working…"),
+                        current_solution,
+                        "",
+                    )
 
         def _handle_clear():
             new_messages = build_initial_messages()
