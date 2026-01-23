@@ -1,3 +1,9 @@
+---
+title: ai_problem_assistant
+app_file: main.py
+sdk: gradio
+sdk_version: 6.3.0
+---
 ## AI Problem Solver
 
 This application lets you describe a problem in natural language. It uses the OpenAI API
