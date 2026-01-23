@@ -9,11 +9,8 @@ from app.solver.todo_state import TodoState
 
 
 def _format_todos_section(todos_report: str) -> str:
+    """Format the todos report as a markdown section."""
     return "### Tasks / Todos\n\n" + (todos_report or "_No tasks yet._")
-
-
-def _format_solution_section(solution: str) -> str:
-    return "### Solution\n\n" + (solution or "_No solution yet._")
 
 
 def create_app() -> gr.Blocks:
@@ -29,14 +26,14 @@ def create_app() -> gr.Blocks:
 
             - break it down into clear, actionable tasks
             - manage a todo list while working
-            - present a concise, well-structured solution
             """
         )
 
+        # State management
         messages_state = gr.State(build_initial_messages())
         todo_state = gr.State(TodoState())
-        solution_state = gr.State("")
 
+        # UI Components
         with gr.Row():
             with gr.Column(scale=3):
                 chat = gr.Chatbot(
@@ -54,15 +51,24 @@ def create_app() -> gr.Blocks:
 
             with gr.Column(scale=2):
                 todos_md = gr.Markdown(_format_todos_section("_No tasks yet._"))
-                solution_md = gr.Markdown(_format_solution_section("_No solution yet._"))
 
-        def _handle_submit(
+        # Event Handlers
+        @gr.on(
+            triggers=[send_btn.click, user_input.submit],
+            inputs=[user_input, chat, messages_state, todo_state],
+            outputs=[chat, messages_state, todo_state, todos_md, user_input],
+        )
+        def handle_submit(
             user_message: str,
             chat_history: List[Dict[str, str]],
             messages: List[Dict[str, Any]],
             state: TodoState,
-            current_solution: str,
         ):
+            """Handle problem submission and solve it with streaming updates."""
+            state.todos = []
+            state.completed = []
+            messages = build_initial_messages()
+
             if not user_message.strip():
                 # No-op if the user didn't type anything.
                 return (
@@ -70,8 +76,6 @@ def create_app() -> gr.Blocks:
                     messages,
                     state,
                     _format_todos_section(state.report() if state else "_No tasks yet._"),
-                    _format_solution_section(current_solution),
-                    current_solution,
                     "",
                 )
 
@@ -85,12 +89,8 @@ def create_app() -> gr.Blocks:
                 messages,
                 state,
                 _format_todos_section(state.report() if state else "_No tasks yet._"),
-                _format_solution_section("Working…"),
-                current_solution,
                 "",
             )
-
-            state = state or TodoState()
 
             for update in solve_stream(user_message, messages=messages, todo_state=state):
                 messages = update["messages"]
@@ -99,7 +99,7 @@ def create_app() -> gr.Blocks:
                 solution_text = update["solution"]
 
                 if update.get("status") == "done":
-                    # Replace the last assistant message ("Working…") with final solution.
+                    # Update the last assistant message with the final solution.
                     if chat_history and chat_history[-1].get("role") == "assistant":
                         chat_history[-1]["content"] = solution_text
                     else:
@@ -110,65 +110,35 @@ def create_app() -> gr.Blocks:
                         messages,
                         state,
                         _format_todos_section(todos_report),
-                        _format_solution_section(solution_text),
-                        solution_text,
                         "",
                     )
                 else:
-                    # While working: keep the "Working…" assistant bubble, but update todos panel.
+                    # While working: update todos panel.
                     yield (
                         chat_history,
                         messages,
                         state,
                         _format_todos_section(todos_report),
-                        _format_solution_section("Working…"),
-                        current_solution,
                         "",
                     )
 
-        def _handle_clear():
+        @gr.on(
+            triggers=[clear_btn.click],
+            inputs=[],
+            outputs=[chat, messages_state, todo_state, todos_md, user_input],
+        )
+        def handle_clear():
+            """Clear all state and reset the UI."""
             new_messages = build_initial_messages()
             new_state = TodoState()
             empty_chat: List[Dict[str, str]] = []
-            empty_solution = ""
             return (
                 empty_chat,
                 new_messages,
                 new_state,
-                _format_todos_section(new_state.report()),
-                _format_solution_section(empty_solution),
-                empty_solution,
+                _format_todos_section("_No tasks yet._"),
                 "",
             )
-
-        # Wire interactions
-        submit_outputs = [
-            chat,
-            messages_state,
-            todo_state,
-            todos_md,
-            solution_md,
-            solution_state,
-            user_input,
-        ]
-
-        send_btn.click(
-            _handle_submit,
-            inputs=[user_input, chat, messages_state, todo_state, solution_state],
-            outputs=submit_outputs,
-        )
-
-        user_input.submit(
-            _handle_submit,
-            inputs=[user_input, chat, messages_state, todo_state, solution_state],
-            outputs=submit_outputs,
-        )
-
-        clear_btn.click(
-            _handle_clear,
-            inputs=[],
-            outputs=submit_outputs,
-        )
 
     return demo
 

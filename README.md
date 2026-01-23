@@ -5,7 +5,6 @@ to:
 
 - break the problem down into clear, actionable tasks (todos)
 - manage a todo list while working
-- present a concise, well-structured solution
 
 The UI is built with Gradio and runs in your browser.
 
@@ -52,6 +51,6 @@ Then open the URL printed in the terminal (typically `http://127.0.0.1:7860`) in
 - `app/solver/todo_state.py` – todo list state and reporting.
 - `app/solver/tools.py` – OpenAI tool definitions and dispatch.
 - `app/solver/engine.py` – core problem-solving loop calling the OpenAI API.
-- `app/ui/gradio_app.py` – Gradio Blocks UI (chat, todos, solution).
+- `app/ui/gradio_app.py` – Gradio Blocks UI (chat, todos).
 - `problem_solver.py` – legacy compatibility wrapper around the new solver engine.
 
